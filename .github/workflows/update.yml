@@ -1,0 +1,52 @@
+name: update-source
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: convert
+        run: |
+          python3 - <<'EOF'
+          import json, urllib.request
+          req = urllib.request.Request(
+              "https://dl.oneduo.app/source.json",
+              headers={"User-Agent": "Mozilla/5.0"})
+          src = json.load(urllib.request.urlopen(req, timeout=30))
+          apps = {}
+          for a in src["apps"]:
+              bid = a["bundleIdentifier"]
+              if bid not in apps:
+                  apps[bid] = {
+                      "name": a["name"],
+                      "bundleIdentifier": bid,
+                      "developerName": a.get("developerName", "OneDuo"),
+                      "subtitle": a.get("subtitle", ""),
+                      "localizedDescription": a.get("localizedDescription", ""),
+                      "iconURL": a["iconURL"],
+                      "tintColor": a.get("tintColor", ""),
+                      "versions": []}
+              apps[bid]["versions"].append({
+                  "version": a["version"],
+                  "date": a["versionDate"],
+                  "downloadURL": a["downloadURL"],
+                  "size": int(a["size"]),
+                  "localizedDescription": a.get("versionDescription", "")})
+          out = {
+              "name": "OneDuo SideStore兼容源（个人修改版）",
+              "identifier": "app.oneduo.source.sidestore",
+              "apps": list(apps.values())}
+          with open("OneDuo_SideStore_Compatible.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, ensure_ascii=False, indent=2)
+          EOF
+      - name: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add OneDuo_SideStore_Compatible.json
+          git diff --cached --quiet || (git commit -m "update source" && git push)
